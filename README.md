@@ -31,3 +31,15 @@ node --test packages/text-index/test/index.test.mjs
 Actions → Operations → Run workflow에서 `main`을 선택합니다. `validate`는 비공개 프로젝트의 소스 검증, `p1`은 구조 진단을 요청합니다. 멀티 에이전트 작업에는 비공개 쪽에서 발급받은 일회성 승인 번호를 `approved`로 제출합니다. 기존 이벤트로 시작된 작업도 추적용 승인 번호로 연결할 수 있습니다.
 
 실행 요약에 표시된 번호를 `status`로 다시 제출하면 최신 상태를 확인합니다. 요청 접수와 작업 완료는 별개의 상태입니다. 공개 입력과 요약에는 불투명한 번호와 상태만 사용하세요. 운영자가 설정할 저장소 변수는 비공개 제어 서비스의 HTTPS 주소 `SCENARIO_CONTROL_URL`입니다.
+
+## L2 비공개 실행기
+
+Actions의 **L2 private executor**에서 `main`을 선택합니다. `probe`는 연결을 확인합니다. `analysis`에는 비공개 실행기가 승인한 1회용 UUID를 사용합니다. 두 모드 모두 공개 저장소의 표준 Ubuntu 러너에서 결과를 기다립니다. 비공개 PC는 GitHub로 HTTPS 연결을 시작하며 원고와 모델 구독 세션을 보관합니다.
+
+소유자 계정으로 로그인한 비공개 PC에서 해당 실행의 ID와 UUID로 다음 명령을 한 번 실행합니다. GitHub CLI에는 Scenario 커밋 상태를 기록할 권한이 필요합니다.
+
+```sh
+node packages/l2-pilot/outbound.mjs consume RUN_ID TICKET probe
+```
+
+실제 분석은 마지막 인수를 `analysis`로 바꾸고, 먼저 `SCENARIO_L2_PRIVATE_ADAPTER`에 승인·독점 실행·모델 호출·원장 검증을 담당하는 비공개 모듈의 절대 경로를 지정합니다. 공개 실행은 독립 분석 3개, 반박 3개, 종합 1개의 저장 결과를 실행기가 대조한 뒤 성공합니다. 실행기가 5분 안에 연결되지 않으면 요청이 만료됩니다. 일부 결과가 있거나 모델 호출 여부가 불명확한 작업은 비공개 원장에서 먼저 대조합니다.
