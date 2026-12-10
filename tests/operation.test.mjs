@@ -17,6 +17,8 @@ test('public requests send a receipt and publish only the permitted status', asy
   }
   let state = 'queued';
   const calls = [];
+  const notices = [];
+  t.mock.method(console, 'log', message => notices.push(message));
   t.mock.method(globalThis,'fetch',async (url, options) => {
     assert.equal(options.redirect,'error');
     if (url.hostname === 'issuer.example') {
@@ -38,4 +40,5 @@ test('public requests send a receipt and publish only the permitted status', asy
   state='untrusted payload';
   await assert.rejects(import('../scripts/operation.mjs?unknown'),/Invalid receipt/);
   assert.equal(readFileSync(summary,'utf8'),text);
+  assert.deepEqual(notices,['::notice title=Private execution::queued','::notice title=Private execution::ready']);
 });

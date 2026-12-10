@@ -24,6 +24,7 @@ const receipt = await response.json();
 assert.ok(receipt.ticket === ticket, 'Receipt mismatch');
 const states = ['ready','starting','queued','running','succeeded','failed','cancelled','skipped','expired','unknown'];
 assert.ok(states.includes(receipt.state), 'Invalid receipt');
+console.log('::notice title=Private execution::' + receipt.state);
 appendFileSync(process.env.GITHUB_STEP_SUMMARY,
   `Receipt: **${ticket}**\n\nPrivate execution: **${receipt.state}**\n\nRefresh with Operations → status and this receipt ID.\n`);
 if (['failed','cancelled','skipped','expired','unknown'].includes(receipt.state)) process.exitCode = 1;
