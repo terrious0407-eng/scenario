@@ -25,3 +25,9 @@ node --test packages/text-index/test/index.test.mjs
 ```
 
 다른 프로젝트에서 채택할 때에는 검토한 40자리 커밋 SHA와 `packages/text-index/src/index.mjs`의 SHA-256을 함께 기록하세요. 범위 단위, 경계 처리 또는 비정렬 입력의 동작이 바뀌면 호환성 변경으로 검토합니다.
+
+## 비공개 작업 시작·조회
+
+Actions → Operations → Run workflow에서 `main`을 선택합니다. `validate`는 비공개 프로젝트의 소스 검증, `p1`은 구조 진단을 요청합니다. 멀티 에이전트 작업에는 비공개 쪽에서 발급받은 일회성 승인 번호를 `approved`로 제출합니다. 기존 이벤트로 시작된 작업도 추적용 승인 번호로 연결할 수 있습니다.
+
+실행 요약에 표시된 번호를 `status`로 다시 제출하면 최신 상태를 확인합니다. 요청 접수와 작업 완료는 별개의 상태입니다. 공개 입력과 요약에는 불투명한 번호와 상태만 사용하세요. 운영자가 설정할 저장소 변수는 비공개 제어 서비스의 HTTPS 주소 `SCENARIO_CONTROL_URL`입니다.

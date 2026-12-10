@@ -1,0 +1,27 @@
+name: Operations client tests
+on:
+  pull_request:
+    paths:
+      - 'scripts/operation.mjs'
+      - 'tests/operation.test.mjs'
+      - '.github/workflows/operations*.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/operation.mjs'
+      - 'tests/operation.test.mjs'
+      - '.github/workflows/operations*.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/operation.test.mjs
