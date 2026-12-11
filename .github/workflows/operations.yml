@@ -6,7 +6,7 @@ on:
       operation:
         type: choice
         description: Start a check, redeem a private approval, or refresh a receipt
-        options: [validate, p1, approved, status]
+        options: [validate, p1, authorize, approved, status]
         required: true
       ticket:
         type: string
