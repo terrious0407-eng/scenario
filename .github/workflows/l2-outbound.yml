@@ -18,14 +18,36 @@ jobs:
   receipt:
     if: github.repository == 'terrious0407-eng/scenario' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.run_attempt == 1
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      statuses: read
+      id-token: write
     timeout-minutes: 185
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - name: Start approved private executor
+        id: start
+        if: inputs.mode == 'analysis'
+        env:
+          L2_TICKET: ${{ inputs.ticket }}
+        run: node scripts/l2-lifecycle.mjs start
       - name: Verify private executor receipt
+        if: inputs.mode == 'probe'
         env:
           GH_TOKEN: ${{ github.token }}
           L2_MODE: ${{ inputs.mode }}
           L2_TICKET: ${{ inputs.ticket }}
         run: node packages/l2-pilot/outbound.mjs wait
+      - name: Verify private analysis result
+        if: inputs.mode == 'analysis'
+        env:
+          L2_TICKET: ${{ inputs.ticket }}
+        run: node scripts/l2-lifecycle.mjs status
+      - name: Verify private executor shutdown
+        if: always() && inputs.mode == 'analysis' && steps.start.outcome == 'success'
+        timeout-minutes: 6
+        env:
+          L2_TICKET: ${{ inputs.ticket }}
+        run: node scripts/l2-lifecycle.mjs stop
