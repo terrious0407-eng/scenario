@@ -5,7 +5,7 @@ on:
     inputs:
       mode:
         type: choice
-        options: [probe, analysis]
+        options: [probe, preflight, analysis]
         required: true
       ticket:
         description: Opaque UUID only
@@ -27,6 +27,11 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - name: Check private executor access
+        if: inputs.mode == 'preflight' || inputs.mode == 'analysis'
+        env:
+          L2_TICKET: ${{ inputs.ticket }}
+        run: node scripts/l2-lifecycle.mjs preflight
       - name: Start approved private executor
         id: start
         if: inputs.mode == 'analysis'
