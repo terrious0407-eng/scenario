@@ -1,6 +1,8 @@
 name: L2 private executor
-run-name: L2 ${{ inputs.mode }} · ${{ inputs.ticket }}
+run-name: ${{ github.event_name == 'schedule' && 'L2 scheduled analysis' || format('L2 {0} · {1}', inputs.mode, inputs.ticket) }}
 on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
     inputs:
       mode:
@@ -16,7 +18,7 @@ permissions:
   statuses: read
 jobs:
   receipt:
-    if: github.repository == 'terrious0407-eng/scenario' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.run_attempt == 1
+    if: github.repository == 'terrious0407-eng/scenario' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.run_attempt == 1 && (github.event_name != 'schedule' || vars.L2_SCENARIO_QUEUE_ENABLED == 'true')
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -27,16 +29,20 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - name: Find a newly approved private execution
+        id: next
+        if: github.event_name == 'schedule'
+        run: node scripts/l2-lifecycle.mjs next
       - name: Check private executor access
-        if: inputs.mode == 'preflight' || inputs.mode == 'analysis'
+        if: inputs.mode == 'preflight' || inputs.mode == 'analysis' || steps.next.outputs.ticket != ''
         env:
-          L2_TICKET: ${{ inputs.ticket }}
+          L2_TICKET: ${{ inputs.ticket || steps.next.outputs.ticket }}
         run: node scripts/l2-lifecycle.mjs preflight
       - name: Start approved private executor
         id: start
-        if: inputs.mode == 'analysis'
+        if: inputs.mode == 'analysis' || steps.next.outputs.ticket != ''
         env:
-          L2_TICKET: ${{ inputs.ticket }}
+          L2_TICKET: ${{ inputs.ticket || steps.next.outputs.ticket }}
         run: node scripts/l2-lifecycle.mjs start
       - name: Verify private executor receipt
         if: inputs.mode == 'probe'
@@ -46,13 +52,13 @@ jobs:
           L2_TICKET: ${{ inputs.ticket }}
         run: node packages/l2-pilot/outbound.mjs wait
       - name: Verify private analysis result
-        if: inputs.mode == 'analysis'
+        if: inputs.mode == 'analysis' || steps.next.outputs.ticket != ''
         env:
-          L2_TICKET: ${{ inputs.ticket }}
+          L2_TICKET: ${{ inputs.ticket || steps.next.outputs.ticket }}
         run: node scripts/l2-lifecycle.mjs status
       - name: Verify private executor shutdown
-        if: always() && inputs.mode == 'analysis' && steps.start.outcome == 'success'
+        if: always() && (inputs.mode == 'analysis' || steps.next.outputs.ticket != '') && steps.start.outcome == 'success'
         timeout-minutes: 6
         env:
-          L2_TICKET: ${{ inputs.ticket }}
+          L2_TICKET: ${{ inputs.ticket || steps.next.outputs.ticket }}
         run: node scripts/l2-lifecycle.mjs stop

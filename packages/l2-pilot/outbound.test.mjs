@@ -8,6 +8,14 @@ const owner = 'terrious0407-eng';
 const run = {id:123, repository:{full_name:owner+'/scenario'}, head_sha:sha, head_branch:'main',
   path:'.github/workflows/l2-outbound.yml', event:'workflow_dispatch', actor:{login:owner},
   triggering_actor:{login:owner}, run_attempt:1, status:'in_progress', display_title:'L2 probe · '+ticket};
+test('scheduled phases require the private executor to have claimed the exact run',()=>{
+  const scheduled={...run,event:'schedule',display_title:'L2 scheduled analysis'};
+  assert.throws(()=>checkRun(scheduled,'123',ticket,'analysis',sha));
+  checkRun(scheduled,'123',ticket,'analysis',sha,true);
+  for(const change of [{id:124},{run_attempt:2},{head_sha:'a'.repeat(40)},{actor:{login:'other'}}]){
+    assert.throws(()=>checkRun({...scheduled,...change},'123',ticket,'analysis',sha,true));
+  }
+});
 test('only the live owner request for this ticket, workflow, SHA and mode is admitted', () => {
   const verify = (change, mode='probe') => checkRun({...run, ...change}, '123', ticket, mode, sha);
   verify({});
