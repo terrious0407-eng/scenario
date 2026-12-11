@@ -22,6 +22,7 @@ const response = await fetch(new URL('/operation', endpoint), {
 assert.ok(response.ok, 'Control service returned HTTP ' + response.status);
 const receipt = await response.json();
 assert.ok(receipt.ticket === ticket, 'Receipt mismatch');
+if (operation === 'authorize') assert.equal(receipt.state, 'ready', 'Approval not issued');
 const states = ['ready','starting','queued','running','succeeded','failed','cancelled','skipped','expired','unknown'];
 assert.ok(states.includes(receipt.state), 'Invalid receipt');
 console.log('::notice title=Private execution::' + receipt.state);

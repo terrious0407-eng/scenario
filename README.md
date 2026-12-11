@@ -34,6 +34,8 @@ Actions → Operations → Run workflow에서 `main`을 선택합니다. `valida
 
 ## L2 비공개 실행기
 
+Operations의 `authorize`에는 비공개 제어 서비스에 등록한 UUID를 입력합니다. `ready`가 표시되면 같은 번호로 `approved`를 실행하고 `status`로 결과를 조회합니다. 승인 대상과 실행 인자는 비공개 환경에 보관합니다.
+
 Actions의 **L2 private executor**에서 `main`을 선택합니다. `probe`는 연결을 확인합니다. `analysis`에는 비공개 실행기가 승인한 1회용 UUID를 사용합니다. 두 모드 모두 공개 저장소의 표준 Ubuntu 러너에서 결과를 기다립니다. 비공개 PC는 GitHub로 HTTPS 연결을 시작하며 원고와 모델 구독 세션을 보관합니다.
 
 소유자 계정으로 로그인한 비공개 PC에서 해당 실행의 ID와 UUID로 다음 명령을 한 번 실행합니다. GitHub CLI에는 Scenario 커밋 상태를 기록할 권한이 필요합니다.
