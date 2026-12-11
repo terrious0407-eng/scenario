@@ -4,6 +4,8 @@ on:
     paths: &paths
       - 'packages/l2-pilot/**'
       - 'scripts/l2-lifecycle.mjs'
+      - 'scripts/protected-source.mjs'
+      - '.github/workflows/protected-source.yml'
       - '.github/workflows/l2-outbound*.yml'
   push:
     branches: [main]
@@ -21,3 +23,4 @@ jobs:
         with:
           node-version: '22'
       - run: node --test packages/l2-pilot/*.test.mjs
+      - run: node --check scripts/protected-source.mjs
