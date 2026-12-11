@@ -9,6 +9,7 @@ test('analysis sends only the opaque ticket to the control service and verifies 
   process.env.ACTIONS_ID_TOKEN_REQUEST_URL='https://issuer.example/identity';
   process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN='fixture';
   let status=202;
+  let diagnostic='';
   const calls=[];
   t.mock.method(globalThis,'fetch',async(url,options)=>{
     assert.equal(options.redirect,'error');
@@ -20,16 +21,21 @@ test('analysis sends only the opaque ticket to the control service and verifies 
     assert.equal(options.headers.Authorization,'Bearer identity-fixture');
     assert.deepEqual(JSON.parse(options.body),{ticket});
     calls.push(new URL(url).pathname);
-    return new Response(null,{status});
+    return new Response(null,{status,headers:{'X-Scenario-Diagnostic':diagnostic}});
   });
   process.argv=['node','script','start'];
   await import('../../scripts/l2-lifecycle.mjs?start');
   status=204;
+  process.argv=['node','script','preflight'];
+  await import('../../scripts/l2-lifecycle.mjs?preflight');
   process.argv=['node','script','status'];
   await import('../../scripts/l2-lifecycle.mjs?status');
   process.argv=['node','script','stop'];
   await import('../../scripts/l2-lifecycle.mjs?stop');
   status=403;
-  await assert.rejects(import('../../scripts/l2-lifecycle.mjs?denied'),/unconfirmed/);
-  assert.deepEqual(calls,['/analysis/start','/analysis/status','/analysis/stop','/analysis/stop']);
+  diagnostic='LOOKUP_HTTP_403';
+  await assert.rejects(import('../../scripts/l2-lifecycle.mjs?denied'),/unconfirmed: HTTP 403 \(LOOKUP_HTTP_403\)/);
+  diagnostic='private fixture detail';
+  await assert.rejects(import('../../scripts/l2-lifecycle.mjs?redacted'),{message:'Private executor lifecycle unconfirmed: HTTP 403'});
+  assert.deepEqual(calls,['/analysis/start','/analysis/preflight','/analysis/status','/analysis/stop','/analysis/stop','/analysis/stop']);
 });

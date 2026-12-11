@@ -3,7 +3,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 const control = 'https://scenario-operations-control.terrious0407.workers.dev';
 const [action] = process.argv.slice(2);
-assert.ok(['start','status','stop'].includes(action));
+assert.ok(['preflight','start','status','stop'].includes(action));
 const ticket = process.env.L2_TICKET;
 assert.match(ticket, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 const issuer = new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL);
@@ -18,6 +18,10 @@ while (true) {
     signal:AbortSignal.timeout(40000), headers:{Authorization:'Bearer ' + value,'Content-Type':'application/json'},
     body:JSON.stringify({ticket})});
   if (action === 'start' && result.status === 202 || action !== 'start' && result.status === 204) break;
-  if (action === 'start' || result.status !== 202 || Date.now() >= deadline) throw Error('Private executor lifecycle unconfirmed: HTTP ' + result.status);
+  if (action === 'preflight' || action === 'start' || result.status !== 202 || Date.now() >= deadline) {
+    const code = result.headers.get('X-Scenario-Diagnostic') || '';
+    const safe = /^(?:CONTROL_(?:CONFIG|INTERNAL)|LOOKUP_RESPONSE|(?:LOOKUP|START|STOP)_(?:FETCH|HTTP_[1-5][0-9]{2}))$/.test(code);
+    throw Error('Private executor lifecycle unconfirmed: HTTP ' + result.status + (safe ? ' (' + code + ')' : ''));
+  }
   await sleep(15000);
 }
