@@ -11,13 +11,15 @@ const modes = ['probe', 'analysis'];
 const descriptions = {pending: 'Private executor connected', success: 'Private execution verified', failure: 'Private execution incomplete'};
 const context = id => 'scenario/l2/' + id;
 
-export function checkRun(run, id, ticket, mode, sha) {
+export function checkRun(run, id, ticket, mode, sha, claimedLease=false) {
   checkRequest({ticket, run: id, sha, phase: 'independent'});
+  const scheduled=claimedLease && mode==='analysis' && run.event==='schedule' && run.display_title==='L2 scheduled analysis';
+  const manual=run.event==='workflow_dispatch' && run.display_title==='L2 '+mode+' · '+ticket;
   if (!modes.includes(mode) || String(run.id) !== id || run.repository?.full_name !== repo ||
       run.head_sha !== sha || run.head_branch !== 'main' || run.path !== workflow ||
-      run.event !== 'workflow_dispatch' || run.actor?.login !== owner ||
+      !(manual||scheduled) || run.actor?.login !== owner ||
       run.triggering_actor?.login !== owner || run.run_attempt !== 1 ||
-      run.status !== 'in_progress' || run.display_title !== 'L2 ' + mode + ' · ' + ticket) {
+      run.status !== 'in_progress') {
     throw Error('RUN_NOT_AUTHORIZED');
   }
 }
