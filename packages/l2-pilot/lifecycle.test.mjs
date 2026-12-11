@@ -24,10 +24,12 @@ test('analysis sends only the opaque ticket to the control service and verifies 
   });
   process.argv=['node','script','start'];
   await import('../../scripts/l2-lifecycle.mjs?start');
-  process.argv=['node','script','stop'];
   status=204;
+  process.argv=['node','script','status'];
+  await import('../../scripts/l2-lifecycle.mjs?status');
+  process.argv=['node','script','stop'];
   await import('../../scripts/l2-lifecycle.mjs?stop');
   status=403;
   await assert.rejects(import('../../scripts/l2-lifecycle.mjs?denied'),/unconfirmed/);
-  assert.deepEqual(calls,['/analysis/start','/analysis/stop','/analysis/stop']);
+  assert.deepEqual(calls,['/analysis/start','/analysis/status','/analysis/stop','/analysis/stop']);
 });

@@ -34,11 +34,17 @@ jobs:
           L2_TICKET: ${{ inputs.ticket }}
         run: node scripts/l2-lifecycle.mjs start
       - name: Verify private executor receipt
+        if: inputs.mode == 'probe'
         env:
           GH_TOKEN: ${{ github.token }}
           L2_MODE: ${{ inputs.mode }}
           L2_TICKET: ${{ inputs.ticket }}
         run: node packages/l2-pilot/outbound.mjs wait
+      - name: Verify private analysis result
+        if: inputs.mode == 'analysis'
+        env:
+          L2_TICKET: ${{ inputs.ticket }}
+        run: node scripts/l2-lifecycle.mjs status
       - name: Verify private executor shutdown
         if: always() && inputs.mode == 'analysis' && steps.start.outcome == 'success'
         timeout-minutes: 6
