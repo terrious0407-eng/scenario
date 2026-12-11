@@ -3,6 +3,7 @@ on:
   pull_request:
     paths: &paths
       - 'packages/l2-pilot/**'
+      - 'scripts/l2-lifecycle.mjs'
       - '.github/workflows/l2-outbound*.yml'
   push:
     branches: [main]
