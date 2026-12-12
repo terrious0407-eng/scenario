@@ -14,10 +14,11 @@ const context = id => 'scenario/l2/' + id;
 export function checkRun(run, id, ticket, mode, sha, claimedLease=false) {
   checkRequest({ticket, run: id, sha, phase: 'independent'});
   const scheduled=claimedLease && mode==='analysis' && run.event==='schedule' && run.display_title==='L2 scheduled analysis';
+  const batch=claimedLease && mode==='analysis' && run.event==='workflow_dispatch' && run.display_title==='L2 approved batch';
   const manual=run.event==='workflow_dispatch' && run.display_title==='L2 '+mode+' · '+ticket;
   if (!modes.includes(mode) || String(run.id) !== id || run.repository?.full_name !== repo ||
       run.head_sha !== sha || run.head_branch !== 'main' || run.path !== workflow ||
-      !(manual||scheduled) || run.actor?.login !== owner ||
+      !(manual||scheduled||batch) || run.actor?.login !== owner ||
       run.triggering_actor?.login !== owner || run.run_attempt !== 1 ||
       run.status !== 'in_progress') {
     throw Error('RUN_NOT_AUTHORIZED');

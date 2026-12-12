@@ -32,3 +32,10 @@ test('only the latest matching owner status for this run can complete it', () =>
   assert.throws(() => receipt([{...ok,description:'wrong'}], '123'));
   assert.equal(receipt([ok], '123'), 'success');
 });
+
+test('batch title alone cannot attest a claimed private lease',()=>{
+  const batch={...run,display_title:'L2 approved batch'};
+  assert.throws(()=>checkRun(batch,'123',ticket,'analysis',sha));
+  checkRun(batch,'123',ticket,'analysis',sha,true);
+  assert.throws(()=>checkRun({...batch,run_attempt:2},'123',ticket,'analysis',sha,true));
+});

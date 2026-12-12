@@ -1,5 +1,5 @@
 name: L2 private executor
-run-name: ${{ github.event_name == 'schedule' && 'L2 scheduled analysis' || format('L2 {0} · {1}', inputs.mode, inputs.ticket) }}
+run-name: ${{ github.event_name == 'schedule' && 'L2 scheduled analysis' || inputs.mode == 'batch' && 'L2 approved batch' || format('L2 {0} · {1}', inputs.mode, inputs.ticket) }}
 on:
   schedule:
     - cron: '7,22,37,52 * * * *'
@@ -7,11 +7,11 @@ on:
     inputs:
       mode:
         type: choice
-        options: [probe, preflight, analysis]
+        options: [probe, preflight, analysis, batch]
         required: true
       ticket:
-        description: Opaque UUID only
-        required: true
+        description: Opaque UUID for single runs. Leave empty for approved batch.
+        required: false
         type: string
 permissions:
   contents: read
@@ -19,6 +19,9 @@ permissions:
 jobs:
   receipt:
     if: github.repository == 'terrious0407-eng/scenario' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.run_attempt == 1 && (github.event_name != 'schedule' || vars.L2_SCENARIO_QUEUE_ENABLED == 'true')
+    concurrency:
+      group: l2-receipt-${{ github.event_name }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -29,6 +32,11 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - name: Run approved queue serially in this Scenario job
+        if: inputs.mode == 'batch'
+        env:
+          L2_TICKET: ${{ inputs.ticket }}
+        run: node scripts/l2-lifecycle.mjs batch
       - name: Find a newly approved private execution
         id: next
         if: github.event_name == 'schedule'
@@ -57,7 +65,7 @@ jobs:
           L2_TICKET: ${{ inputs.ticket || steps.next.outputs.ticket }}
         run: node scripts/l2-lifecycle.mjs status
       - name: Verify private executor shutdown
-        if: always() && (inputs.mode == 'analysis' || steps.next.outputs.ticket != '') && steps.start.outcome == 'success'
+        if: always() && (inputs.mode == 'analysis' || steps.next.outputs.ticket != '') && (steps.start.outcome == 'success' || steps.start.outcome == 'failure' || steps.start.outcome == 'cancelled')
         timeout-minutes: 6
         env:
           L2_TICKET: ${{ inputs.ticket || steps.next.outputs.ticket }}
