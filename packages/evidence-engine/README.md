@@ -8,3 +8,7 @@ Credential-free common engine. No independent limits on number of searches, read
 - Adapter search pagination, persistent session resumption, actual model integrations, credentials and deployment remain private responsibilities. No model calls are made by this package.
 
 Test: `node --test packages/evidence-engine/test/index.test.mjs`.
+
+## Cost-aware source adapters
+
+Before designing any database query, the private adapter must inspect historical per-template read/return volumes, execution frequency, cumulative cost and rejected query plans. Exclude historically excessive or unverified-cost approaches before issuing queries. Prefer exact indexed lookups, keyset batches, change events and cached verified receipts; a small LIMIT is not a scan bound. Require a verified execution plan and project-specific resource admission before running novel queries. Keep evidence sufficiency separate from operational protection: a paused search is not evidence absence. Do not weaken source permissions, provider or billing gates, or evade protections by splitting an excessive operation into many queries. Project-specific thresholds and historical figures belong exclusively in the private adapter.
