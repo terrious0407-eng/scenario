@@ -1,30 +1,41 @@
-// Generic, credential-free evidence discovery. All I/O and authority decisions
-// belong to a private project adapter; discovery never changes a base manifest.
-const bounded=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
+// Generic credential-free evidence discovery. The private adapter owns I/O,
+// authorization, relevance, live verification and resource-protection policy.
 const validId=x=>typeof x==='string'&&x.length>0&&x.length<=240;
 const validReceipt=r=>r&&validId(r.locator)&&validId(r.revision)&&/^[a-f0-9]{64}$/.test(r.sha256||'')&&typeof r.excerpt==='string'&&r.excerpt.trim().length>0&&r.excerpt.length<=12000;
-export async function walkLinkedEvidence({seeds,inspect,maxReads=8,maxDepth=2,maxAccepted=1}){
-  if(!Array.isArray(seeds)||seeds.length>32||typeof inspect!=='function'||!bounded(maxReads,1,12)||!bounded(maxDepth,1,3)||!bounded(maxAccepted,1,4))throw Error('INVALID_DISCOVERY_BUDGET');
-  const queued=new Set(),queue=[],accepted=[],diagnostics=[];
-  const enqueue=(id,depth,path)=>{
-    if(!validId(id)||queued.has(id)||depth>maxDepth||queue.length>=48)return;
-    queued.add(id);queue.push({id,depth,path});
+// No search-count, depth, queue-size or evidence-count stopping rule.
+// A checkpoint is private trusted state, bound by the caller to its source version.
+// canContinue is an external operational gate, not an evidence verdict.
+export async function walkLinkedEvidence({seeds,inspect,isSufficient,canContinue=()=>true,checkpoint=null}){
+  if(!Array.isArray(seeds)||!seeds.every(validId)||typeof inspect!=='function'||typeof isSufficient!=='function'||typeof canContinue!=='function')throw Error('INVALID_DISCOVERY_SESSION');
+  const state=checkpoint?structuredClone(checkpoint):{queue:[],seen:[],accepted:[],diagnostics:[],reads:0};
+  if(!Array.isArray(state.queue)||!Array.isArray(state.seen)||!Array.isArray(state.accepted)||!Array.isArray(state.diagnostics)||!Number.isSafeInteger(state.reads)||state.reads<0)throw Error('INVALID_DISCOVERY_CHECKPOINT');
+  const {queue,accepted,diagnostics}=state,seen=new Set(state.seen);
+  const enqueue=(id,path)=>{
+    if(!validId(id)||seen.has(id))return;
+    seen.add(id);queue.push({id,path});
   };
-  for(const id of seeds)enqueue(id,1,[]);
-  let reads=0;
-  while(queue.length&&reads<maxReads&&accepted.length<maxAccepted){
-    const {id,depth,path}=queue.shift();reads++;
-    let item;try{item=await inspect(id,{depth,path:[...path]})}catch{diagnostics.push({id,code:'READ_FAILED'});continue}
-    if(!item||item.id!==id||item.ok!==true){diagnostics.push({id,code:'SOURCE_NOT_VERIFIED'});continue}
+  for(const id of seeds)enqueue(id,[]);
+  let head=0;
+  const result=status=>({status,accepted,reads:state.reads,diagnostics,exhausted:status==='exhausted',checkpoint:status==='paused'?{queue:queue.slice(head),seen:[...seen],accepted,diagnostics,reads:state.reads}:null});
+  if(await isSufficient(accepted))return result('sufficient');
+  while(head<queue.length){
+    if(!await canContinue())return result('paused');
+    const {id,path}=queue[head];let item;
+    try{item=await inspect(id,{depth:path.length+1,path:[...path]})}catch{item={id,ok:false,error:'READ_FAILED'}}
+    if(item?.paused===true)return result('paused');
+    head++;state.reads++;
+    if(!item||item.id!==id||item.ok!==true){diagnostics.push({id,code:item?.error||'SOURCE_NOT_VERIFIED'});continue}
     if(item.evidence!=null)accepted.push({id,path:[...path,id],evidence:item.evidence});
-    if(depth<maxDepth&&Array.isArray(item.links))for(const link of item.links.slice(0,16))enqueue(link,depth+1,[...path,id]);
+    if(Array.isArray(item.links))for(const link of item.links)enqueue(link,[...path,id]);
+    if(item.incomplete===true)diagnostics.push({id,code:'RELATIONS_INCOMPLETE'});
+    if(await isSufficient(accepted))return result('sufficient');
   }
-  return {accepted,reads,diagnostics,exhausted:queue.length===0,limited:queue.length>0&&reads===maxReads};
+  return result(diagnostics.length?'incomplete':'exhausted');
 }
-// Instance-scoped session. Search hits are locators, not evidence. Only the
-// adapter may return a live-verified receipt. No arbitrary URL is fetched.
-export function createEvidenceSession({search,read,seeds=[],maxSearches=3,maxReads=6,maxReceipts=4}){
-  if(typeof search!=='function'||typeof read!=='function'||!Array.isArray(seeds)||seeds.length>32||!seeds.every(validId)||!bounded(maxSearches,1,5)||!bounded(maxReads,1,10)||!bounded(maxReceipts,1,8))throw Error('INVALID_EVIDENCE_SESSION');
+// One isolated session per assignment, attempt and phase. Search results are
+// locators only. The adapter handles pagination and source/authority verification.
+export function createEvidenceSession({search,read,seeds=[],canContinue=()=>true}){
+  if(typeof search!=='function'||typeof read!=='function'||typeof canContinue!=='function'||!Array.isArray(seeds)||!seeds.every(validId))throw Error('INVALID_EVIDENCE_SESSION');
   const allowed=new Set(seeds),receipts=new Map(),audit=[];
   let searches=0,reads=0,active=false,closed=false;
   async function perform(request){
@@ -33,18 +44,19 @@ export function createEvidenceSession({search,read,seeds=[],maxSearches=3,maxRea
     active=true;
     try{
       if(request.kind==='search'){
-        if(Object.keys(request).sort().join(',')!=='kind,query'||typeof request.query!=='string'||request.query.trim().length<3||request.query.length>140||searches>=maxSearches)throw Error('SEARCH_NOT_ALLOWED');
+        if(Object.keys(request).sort().join(',')!=='kind,query'||typeof request.query!=='string'||request.query.trim().length<3||request.query.length>140)throw Error('SEARCH_NOT_ALLOWED');
+        if(!await canContinue())return {status:'paused',verifiedEvidence:false};
         searches++;
         const found=await search(request.query.trim());
         if(!Array.isArray(found))throw Error('SEARCH_UNVERIFIED');
-        const candidates=[];
-        for(const locator of found.slice(0,12))if(validId(locator)&&allowed.size<64){allowed.add(locator);if(!candidates.includes(locator))candidates.push(locator)}
+        const candidates=[...new Set(found.filter(validId))];
+        for(const locator of candidates)allowed.add(locator);
         audit.push({kind:'search',count:candidates.length});
-        return {candidates,verifiedEvidence:false,partial:true};
+        return {status:'candidates',candidates,verifiedEvidence:false,partial:true};
       }
       if(request.kind!=='read'||Object.keys(request).sort().join(',')!=='kind,locator'||!allowed.has(request.locator))throw Error('LOCATOR_NOT_AUTHORIZED');
       if(receipts.has(request.locator))return structuredClone(receipts.get(request.locator));
-      if(reads>=maxReads||receipts.size>=maxReceipts)throw Error('READ_BUDGET_EXHAUSTED');
+      if(!await canContinue())return {status:'paused',verifiedEvidence:false};
       reads++;
       const receipt=await read(request.locator);
       if(!validReceipt(receipt)||receipt.locator!==request.locator)throw Error('SOURCE_NOT_VERIFIED');

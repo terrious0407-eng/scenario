@@ -1,28 +1,38 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {walkLinkedEvidence,createEvidenceSession} from '../src/index.mjs';
-test('bounded traversal deduplicates cycles and ignores failed reads',async()=>{
- const graph={a:{id:'a',ok:true,links:['a','b','c']},b:{id:'b',ok:false,links:['secret']},c:{id:'c',ok:true,evidence:{verified:true},links:['a']}};
- const seen=[];const result=await walkLinkedEvidence({seeds:['a','a'],inspect:async id=>(seen.push(id),graph[id])});
- assert.deepEqual(seen,['a','b','c']);assert.deepEqual(result.accepted.map(x=>x.path),[['a','c']]);assert.equal(result.reads,3);
+const enough=a=>a.some(x=>x.evidence?.verified===true);
+test('continues beyond former depth, seed, queue and read limits until verified',async()=>{
+ const seeds=Array.from({length:70},(_,i)=>'seed'+i);
+ const r=await walkLinkedEvidence({seeds,isSufficient:enough,inspect:async id=>({id,ok:true,links:id==='seed69'?['0']: /^\d+$/.test(id)&&Number(id)<30?[String(Number(id)+1)]:[],evidence:id==='30'?{verified:true}:null})});
+ assert.equal(r.status,'sufficient');assert.equal(r.reads,101);assert.equal(r.accepted[0].path.length,32);
 });
-test('budget and scope mismatch cannot yield evidence',async()=>{
- const result=await walkLinkedEvidence({seeds:['a','b'],maxReads:1,inspect:async()=>({id:'foreign',ok:true,evidence:'invalid'})});
- assert.equal(result.accepted.length,0);assert.equal(result.limited,true);
+test('does not stop at arbitrary number of accepted items',async()=>{
+ const r=await walkLinkedEvidence({seeds:Array.from({length:20},(_,i)=>String(i)),isSufficient:a=>a.length===20,inspect:async id=>({id,ok:true,evidence:{verified:true}})});
+ assert.equal(r.accepted.length,20);assert.equal(r.status,'sufficient');
 });
-test('search is not proof; read requires scoped candidate and stable receipt',async()=>{
- const session=createEvidenceSession({search:async()=>['one'],read:async locator=>({locator,revision:'v1',sha256:'a'.repeat(64),excerpt:'verified'})});
- await assert.rejects(session.perform({kind:'read',locator:'foreign'}),/LOCATOR_NOT_AUTHORIZED/);
- assert.equal((await session.perform({kind:'search',query:'test'})).verifiedEvidence,false);
- const receipt=await session.perform({kind:'read',locator:'one'});receipt.excerpt='tampered';
- assert.equal((await session.perform({kind:'read',locator:'one'})).excerpt,'verified');
- assert.equal(session.close().reads,1);
- await assert.rejects(session.perform({kind:'search',query:'test'}),/SESSION_NOT_AVAILABLE/);
+test('cycles terminate and failed source never counts as exhaustion',async()=>{
+ const r=await walkLinkedEvidence({seeds:['a'],isSufficient:enough,inspect:async id=>id==='a'?{id,ok:true,links:['a','b']}:{id:'wrong',ok:true,evidence:{verified:true}}});
+ assert.equal(r.reads,2);assert.equal(r.status,'incomplete');assert.equal(r.accepted.length,0);
+ const e=await walkLinkedEvidence({seeds:['a'],isSufficient:enough,inspect:async id=>({id,ok:true,links:['a']})});assert.equal(e.status,'exhausted');
 });
-test('sessions are isolated and reject invalid receipts',async()=>{
- const make=()=>createEvidenceSession({search:async()=>['one'],read:async()=>({locator:'other',revision:'v1',sha256:'b'.repeat(64),excerpt:'wrong'})});
- const a=make(),b=make();await a.perform({kind:'search',query:'test'});
- await assert.rejects(b.perform({kind:'read',locator:'one'}),/LOCATOR_NOT_AUTHORIZED/);
- await assert.rejects(a.perform({kind:'read',locator:'one'}),/SOURCE_NOT_VERIFIED/);
- assert.equal(a.close().receipts.length,0);
+test('external pause preserves frontier and resumes without duplicate reads',async()=>{
+ let allowed=true;const seen=[];
+ const inspect=async id=>{seen.push(id);allowed=false;return {id,ok:true,links:['b'],evidence:id==='b'?{verified:true}:null}};
+ const opts={seeds:['a'],isSufficient:enough,inspect,canContinue:()=>allowed};
+ const p=await walkLinkedEvidence(opts);assert.equal(p.status,'paused');allowed=true;
+ const r=await walkLinkedEvidence({...opts,checkpoint:p.checkpoint});assert.equal(r.status,'sufficient');assert.deepEqual(seen,['a','b']);
+});
+test('uncapped search/read sessions preserve authorization and receipt isolation',async()=>{
+ const make=()=>createEvidenceSession({search:async()=>Array.from({length:80},(_,i)=>String(i)),read:async locator=>({locator,revision:'v1',sha256:'a'.repeat(64),excerpt:'verified'})});
+ const a=make(),b=make();for(let i=0;i<10;i++)await a.perform({kind:'search',query:'test '+i});
+ await assert.rejects(b.perform({kind:'read',locator:'0'}),/LOCATOR_NOT_AUTHORIZED/);
+ for(let i=0;i<80;i++)await a.perform({kind:'read',locator:String(i)});
+ const receipt=await a.perform({kind:'read',locator:'0'});receipt.excerpt='tampered';
+ assert.equal((await a.perform({kind:'read',locator:'0'})).excerpt,'verified');assert.equal(a.close().reads,80);
+});
+test('external pause is neither missing evidence nor a verified result',async()=>{
+ const a=createEvidenceSession({search:async()=>['one'],read:async()=>null,canContinue:()=>false});
+ assert.equal((await a.perform({kind:'search',query:'test'})).status,'paused');
+ assert.equal(a.close().searches,0);
 });

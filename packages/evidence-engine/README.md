@@ -1,12 +1,10 @@
-# Bounded evidence discovery
+# Evidence discovery until sufficient
 
-Credential-free, dependency-free common engine for writing and review systems. Project-specific source retrieval, permissions, provenance verification and persistence remain in private adapters.
+Credential-free common engine. No independent limits on number of searches, reads, graph depth, candidates or evidence receipts. The private adapter supplies a relevance/authority-aware sufficiency predicate, and retains existing authorization, platform, rate and cost protections. A protection pause is not an evidence-gap verdict.
 
-- `walkLinkedEvidence`: deterministic bounded traversal of adapter-verified relationship locators; failed reads do not expose links; traversal does not infer authority.
-- `createEvidenceSession`: one instance per provider, assignment, attempt and analysis phase. Search returns candidates only; read is restricted to seeded or discovered locators. A trusted adapter must live-verify the receipt (identity, revision, hash, excerpt, scope and authority). The engine does not itself authenticate a source or persist a receipt.
-- Store supplemental receipts separately from the sealed original manifest. Do not allow supplemental citations in final results until the private result validator has independently verified those receipts. Independent sessions must not see peer output before cross-review.
-- No model invocation, credentials, project data, network, CI trigger or deployment is included here.
+- `walkLinkedEvidence`: continue until the supplied sufficiency predicate succeeds, the reachable graph is exhausted, or external protection pauses the work. Cycles and duplicate reads are suppressed. Failed or incomplete reads are reported as incomplete, not proof of absence. Pause returns a private checkpoint to the caller, which must bind it to the source version and revalidate before resumption.
+- `createEvidenceSession`: one instance per assignment, attempt, provider and phase. Search returns candidate locators, not evidence; the private adapter must verify identity, authority, version, hash, excerpt and scope. No count limits. Existing locator and payload validation remains.
+- Do not mutate the sealed original manifest. Supplemental receipts must be independently verified and stored privately before permitting citations. Independent phases cannot see peer output.
+- Adapter search pagination, persistent session resumption, actual model integrations, credentials and deployment remain private responsibilities. No model calls are made by this package.
 
-Run locally: `node --test packages/evidence-engine/test/index.test.mjs`.
-
-A missing hit or exhausted budget is not proof of source absence. Treat access failure, search incomplete and genuinely absent material separately.
+Test: `node --test packages/evidence-engine/test/index.test.mjs`.
