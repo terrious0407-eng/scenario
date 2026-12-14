@@ -16,6 +16,7 @@ const digest=x=>createHash('sha256').update(x).digest('hex');
 const need=(x,code)=>{if(!x)throw Error(code)};
 const exact=(o,fields)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===fields.length&&fields.every(k=>Object.hasOwn(o,k));
 function validClaim(c,name,now){return exact(c,['ticket','name','privateSha','publicSha','subjects','prior','nonce','expires','action'])&&c.action==='audit'&&c.name===name&&uuid.test(c.ticket||'')&&uuid.test(c.nonce||'')&&sha.test(c.privateSha||'')&&sha.test(c.publicSha||'')&&Number.isSafeInteger(c.expires)&&c.expires>now&&c.expires<=now+600000&&Array.isArray(c.subjects)&&c.subjects.length>=1&&c.subjects.length<=10&&new Set(c.subjects.map(x=>x.ticket)).size===c.subjects.length&&c.subjects.every(s=>exact(s,['ticket','prior_run','prior_sha','request_id','run_id','manifest_sha256'])&&uuid.test(s.ticket||'')&&s.ticket!==c.ticket&&uuid.test(s.request_id||'')&&/^[1-9][0-9]{0,18}$/.test(s.prior_run||'')&&sha.test(s.prior_sha||'')&&/^l2-live-[a-z0-9:-]{1,144}$/.test(s.run_id||'')&&hash.test(s.manifest_sha256||''))&&Array.isArray(c.prior)&&c.prior.length===c.subjects.length&&c.prior.every((r,i)=>exact(r,['ticket','stopped'])&&r.ticket===c.subjects[i].ticket&&typeof r.stopped==='boolean')}
+function validPremergeClaim(c,name,now){return exact(c,['action','ticket','name','privateSha','publicSha','nonce','expires','pr','previousPrivateSha','previousPublicSha','tree','baseSha','testedSha'])&&c.action==='premerge'&&c.name===name&&uuid.test(c.ticket||'')&&uuid.test(c.nonce||'')&&Number.isSafeInteger(c.expires)&&c.expires>now+18*60000&&c.expires<=now+24*60000&&/^[1-9][0-9]{0,8}$/.test(c.pr||'')&&['privateSha','publicSha','previousPrivateSha','previousPublicSha','tree','baseSha','testedSha'].every(k=>sha.test(c[k]||''))&&new Set([c.privateSha,c.baseSha,c.testedSha]).size===3;}
 async function directory(path,secret=false){const s=await lstat(path);need(s.isDirectory()&&s.uid===process.getuid()&&(!secret||(s.mode&0o077)===0),'GRANT_UNVERIFIED')}
 async function read(path,{optional=false,limit=262144,secret=false}={}){let s;try{s=await lstat(path)}catch(e){if(optional&&e.code==='ENOENT')return null;throw e}need(s.isFile()&&s.uid===process.getuid()&&s.size>0&&s.size<=limit&&(!secret||(s.mode&0o777)===0o600),'GRANT_UNVERIFIED');return readFile(path,'utf8')}
 async function auditGrant(root,s,account){const dir=join(root,'grants',s.ticket);await directory(dir,true);const key=JSON.parse(await read(join(dir,'grant.json'),{secret:true,limit:65536})),g=key.grant;
@@ -39,13 +40,14 @@ export async function auditHost(claim,{root,checkout,account,repositories}={}){
  }catch{return {ok:false,code,pins,clean,accountVerified,subjects:[]}}
 }
 // The host identity, token, root and HTTPS endpoint come from the installed private adapter.
-export async function runHostMaintenance({name,token,isCodespace,startupLock,root,baseUrl},{fetcher=fetch,audit,update,now=Date.now}={}){
+export async function runHostMaintenance({name,token,isCodespace,startupLock,root,baseUrl},{fetcher=fetch,audit,update,premerge,now=Date.now}={}){
  need(isCodespace===true&&host.test(name||''),'HOST_IDENTITY');if(!token)return 3;need(hash.test(token),'HOST_CREDENTIAL');
  const endpoint=new URL(baseUrl);need(endpoint.protocol==='https:'&&!endpoint.username&&!endpoint.password&&!endpoint.search&&!endpoint.hash&&endpoint.pathname.endsWith('/')&&isAbsolute(root)&&typeof audit==='function'&&typeof update==='function','HOST_CONFIGURATION');
  const call=(action,body)=>fetcher(baseUrl+action,{method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
- const response=await call('claim',{name});if(response.status===204)return 3;need(response.status===200,'HOST_MAINTENANCE_CLAIM_FAILED');const claim=await response.json();need(validClaim(claim,name,now())||validUpdateClaim(claim,name,now()),'HOST_MAINTENANCE_SCOPE');
- if(claim.action==='update')need(startupLock===true,'HOST_STARTUP_LOCK_REQUIRED');
- const result=await (claim.action==='update'?update:audit)(claim,{root,now});const message={name,ticket:claim.ticket,nonce:claim.nonce,result};
+ const response=await call('claim',{name});if(response.status===204)return 3;need(response.status===200,'HOST_MAINTENANCE_CLAIM_FAILED');const claim=await response.json();need(validClaim(claim,name,now())||validUpdateClaim(claim,name,now())||validPremergeClaim(claim,name,now()),'HOST_MAINTENANCE_SCOPE');
+ if(['update','premerge'].includes(claim.action))need(startupLock===true,'HOST_STARTUP_LOCK_REQUIRED');
+ if(claim.action==='premerge')need(typeof premerge==='function','HOST_PREMERGE_CONFIGURATION');
+ const result=await (claim.action==='premerge'?premerge:claim.action==='update'?update:audit)(claim,{root,now});const message={name,ticket:claim.ticket,nonce:claim.nonce,result};
  // An ambiguous response permits one identical receipt replay, never a second action.
  let receipt;try{receipt=await call('result',message)}catch{receipt=await call('result',message)}need(receipt.status===204,'HOST_MAINTENANCE_RESULT_UNCONFIRMED');return result.ok?0:1;
 }

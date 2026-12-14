@@ -7,6 +7,8 @@ const workflow='/.github/workflows/protected-source.yml';
 const statusContext='Scenario / Verify sources';
 function validate(c){
  check(c&&name.test(c.privateRepo)&&name.test(c.publicRepo)&&c.privateRepo!==c.publicRepo&&num.test(String(c.pr))&&sha.test(c.expectedHead)&&sha.test(c.expectedPublic)&&[c.ownerId,c.privateRepoId,c.publicRepoId].every(x=>Number.isSafeInteger(x)&&x>0)&&c.privateRepoId!==c.publicRepoId,'PREMERGE_CONFIGURATION');
+ const exactScope=['expectedBase','expectedTested','expectedTree'];
+ if(exactScope.some(k=>c[k]!==undefined))check(exactScope.every(k=>sha.test(c[k]??''))&&new Set([c.expectedBase,c.expectedHead,c.expectedTested]).size===3,'PREMERGE_EXACT_SCOPE');
  return Object.freeze({...c,pr:String(c.pr)});
 }
 export function createPremergeVerifier(configuration,ops){
@@ -23,6 +25,7 @@ export function createPremergeVerifier(configuration,ops){
   check(p?.state==='open'&&p.merged===false&&p.base?.ref==='main'&&p.base?.repo?.id===c.privateRepoId&&p.head?.repo?.id===c.privateRepoId&&head===c.expectedHead&&p.base?.sha===main&&sha.test(main??'')&&sha.test(tested??'')&&publicMain?.object?.sha===c.expectedPublic,'PREMERGE_SOURCE_CHANGED');
   const merge=await privateGet('/git/commits/'+tested);
   check(merge?.sha===tested&&sha.test(merge.tree?.sha??'')&&eq(merge.parents?.map(x=>x.sha),[main,head]),'PREMERGE_TREE_UNVERIFIED');
+  if(c.expectedBase!==undefined)check(main===c.expectedBase&&tested===c.expectedTested&&merge.tree.sha===c.expectedTree,'PREMERGE_SCOPE_CHANGED');
   return {main,head,tested,tree:merge.tree.sha,publicSha:c.expectedPublic,pr:c.pr};
  }
  const listRuns=async()=>{const data=await publicGet('/actions/workflows/protected-source.yml/runs?event=workflow_dispatch&branch=main&per_page=100');check(Array.isArray(data?.workflow_runs)&&Number.isSafeInteger(data.total_count),'PREMERGE_RUN_LIST');return data.workflow_runs};
