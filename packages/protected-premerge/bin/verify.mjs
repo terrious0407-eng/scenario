@@ -8,10 +8,10 @@ import {tmpdir} from 'node:os';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {createHash} from 'node:crypto';
 import {createPremergeVerifier} from '../src/index.mjs';
-const [privateRepo,publicRepo,pr,expectedHead,expectedPublic,owner,privateId,publicId]=process.argv.slice(2);
-const config={privateRepo,publicRepo,pr,expectedHead,expectedPublic,ownerId:Number(owner),privateRepoId:Number(privateId),publicRepoId:Number(publicId)};
+const [privateRepo,publicRepo,pr,expectedHead,expectedPublic,owner,privateId,publicId,expectedBase,expectedTested,expectedTree]=process.argv.slice(2);
+const config={privateRepo,publicRepo,pr,expectedHead,expectedPublic,ownerId:Number(owner),privateRepoId:Number(privateId),publicRepoId:Number(publicId),expectedBase,expectedTested,expectedTree};
 const need=(ok,code)=>{if(!ok)throw Error(code)};
-need(process.argv.length===10&&process.platform==='linux'&&process.getuid()>=0,'PREMERGE_ARGUMENTS');
+need([10,13].includes(process.argv.length)&&process.platform==='linux'&&process.getuid()>=0,'PREMERGE_ARGUMENTS');
 need(process.env.SCENARIO_PRIVATE_VERIFY_LOCK==='1','RUN_UNDER_EXISTING_STARTUP_LOCK');
 need(process.versions.node.split('.')[0]==='22','NODE_22_REQUIRED');
 const github=(route,body)=>{
