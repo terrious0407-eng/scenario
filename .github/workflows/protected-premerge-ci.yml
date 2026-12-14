@@ -1,0 +1,24 @@
+name: Protected premerge runner tests
+on:
+  pull_request:
+    paths: &paths
+      - 'packages/protected-premerge/**'
+      - '.github/workflows/protected-premerge-ci.yml'
+  push:
+    branches: [main]
+    paths: *paths
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check packages/protected-premerge/bin/verify.mjs
+      - run: node --test packages/protected-premerge/test/*.test.mjs
