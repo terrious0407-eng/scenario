@@ -7,6 +7,7 @@ function fixture(){
  const p={state:'open',merged:false,head:{sha:c.expectedHead,repo:{id:4}},base:{ref:'main',sha:main,repo:{id:4}},merge_commit_sha:tested};
  const run={id:11,repository:{id:5},actor:{id:3},triggering_actor:{id:3},run_attempt:1,event:'workflow_dispatch',head_branch:'main',path:'.github/workflows/protected-source.yml',head_sha:c.expectedPublic,display_title:'Source verify · '+ticket,status:'in_progress'};
  const paths={'/user':{id:3},'/repos/fixture/private':{id:4,private:true,owner:{id:3}},'/repos/fixture/public':{id:5,private:false,owner:{id:3}},'/repos/fixture/private/pulls/7':p,'/repos/fixture/private/git/ref/heads/main':{object:{sha:main}},'/repos/fixture/public/git/ref/heads/main':{object:{sha:c.expectedPublic}},['/repos/fixture/private/git/commits/'+tested]:{sha:tested,tree:{sha:tree},parents:[{sha:main},{sha:c.expectedHead}]},'/repos/fixture/public/actions/runs/11':run};
+ paths['/repos/fixture/private/git/ref/pull/7/merge']={ref:'refs/pull/7/merge',object:{type:'commit',sha:tested}};
  let dispatched=false,ci=0;const calls=[],status=new Map(),notes=[];
  const ops={get:async path=>{if(path.includes('/workflows/')&&path.includes('/runs?'))return {total_count:dispatched?1:0,workflow_runs:dispatched?[run]:[]};if(path.includes('/statuses?'))return status.get(path.split('/statuses?')[0].replace('/commits/','/statuses/'))??[];assert.ok(paths[path],path);return structuredClone(paths[path])},
  post:async(path,body)=>{calls.push({path,body});if(path.endsWith('/dispatches')){assert.equal(dispatched,false);dispatched=true;return};status.set(path,[{...body,creator:{id:3}},...(status.get(path)??[])])},
@@ -23,3 +24,21 @@ test('ambiguous dispatch is never automatically retried',async()=>{const f=fixtu
 test('optional remote exact scope matches base, merge and tree',async()=>{const f=fixture();const v=createPremergeVerifier({...c,expectedBase:main,expectedTested:tested,expectedTree:tree},f.ops);assert.equal((await v.inspect()).tree,tree)});
 test('remote exact scope drift stops before dispatch',async()=>{const f=fixture();await assert.rejects(createPremergeVerifier({...c,expectedBase:main,expectedTested:tested,expectedTree:'f'.repeat(40)},f.ops).execute(),/PREMERGE_SCOPE_CHANGED/);assert.equal(f.calls.length,0)});
 test('partial exact scope is not accepted',()=>{assert.throws(()=>createPremergeVerifier({...c,expectedBase:main},fixture().ops),/PREMERGE_EXACT_SCOPE/)});
+
+test('current REST response can omit the merge SHA',async()=>{
+ const f=fixture();
+ delete f.p.merge_commit_sha;
+ const result=await createPremergeVerifier({...c,expectedBase:main,expectedTested:tested,expectedTree:tree},f.ops).execute();
+ assert.equal(result.scope.tested,tested);
+ assert.equal(f.ci(),1);
+});
+
+test('a mismatched or invalid merge ref holds before dispatch',async()=>{
+ const path='/repos/fixture/private/git/ref/pull/7/merge';
+ for(const [object,error] of [[{type:'commit',sha:main},/PREMERGE_SOURCE_CHANGED/],[{type:'tag',sha:tested},/PREMERGE_MERGE_REF_UNVERIFIED/]]){
+  const f=fixture();
+  f.paths[path].object=object;
+  await assert.rejects(createPremergeVerifier(c,f.ops).execute(),error);
+  assert.equal(f.calls.length,0);
+ }
+});

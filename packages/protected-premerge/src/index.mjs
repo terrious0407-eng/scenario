@@ -21,8 +21,13 @@ export function createPremergeVerifier(configuration,ops){
   const [user,p,privateMain,publicMain,prRepo,pubRepo]=await Promise.all([
    ops.get('/user'),privateGet('/pulls/'+c.pr),privateGet('/git/ref/heads/main'),publicGet('/git/ref/heads/main'),ops.get('/repos/'+c.privateRepo),ops.get('/repos/'+c.publicRepo)]);
   check(user?.id===c.ownerId&&prRepo?.id===c.privateRepoId&&pubRepo?.id===c.publicRepoId&&prRepo.private===true&&pubRepo.private===false&&prRepo.owner?.id===c.ownerId&&pubRepo.owner?.id===c.ownerId,'PREMERGE_OWNER_IDENTITY');
-  const main=privateMain?.object?.sha,head=p?.head?.sha,tested=p?.merge_commit_sha;
-  check(p?.state==='open'&&p.merged===false&&p.base?.ref==='main'&&p.base?.repo?.id===c.privateRepoId&&p.head?.repo?.id===c.privateRepoId&&head===c.expectedHead&&p.base?.sha===main&&sha.test(main??'')&&sha.test(tested??'')&&publicMain?.object?.sha===c.expectedPublic,'PREMERGE_SOURCE_CHANGED');
+  const main=privateMain?.object?.sha,head=p?.head?.sha;
+  check(p?.state==='open'&&p.merged===false&&p.base?.ref==='main'&&p.base?.repo?.id===c.privateRepoId&&p.head?.repo?.id===c.privateRepoId&&head===c.expectedHead&&p.base?.sha===main&&sha.test(main??'')&&publicMain?.object?.sha===c.expectedPublic,'PREMERGE_SOURCE_CHANGED');
+  // Current REST versions omit merge_commit_sha from the pull response.
+  const mergeRef=await privateGet('/git/ref/pull/'+c.pr+'/merge');
+  const tested=mergeRef?.object?.sha;
+  check(mergeRef?.ref==='refs/pull/'+c.pr+'/merge'&&mergeRef.object?.type==='commit'&&sha.test(tested??''),'PREMERGE_MERGE_REF_UNVERIFIED');
+  check(p.merge_commit_sha==null||p.merge_commit_sha===tested,'PREMERGE_SOURCE_CHANGED');
   const merge=await privateGet('/git/commits/'+tested);
   check(merge?.sha===tested&&sha.test(merge.tree?.sha??'')&&eq(merge.parents?.map(x=>x.sha),[main,head]),'PREMERGE_TREE_UNVERIFIED');
   if(c.expectedBase!==undefined)check(main===c.expectedBase&&tested===c.expectedTested&&merge.tree.sha===c.expectedTree,'PREMERGE_SCOPE_CHANGED');
