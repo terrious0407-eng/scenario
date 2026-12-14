@@ -1,0 +1,23 @@
+name: GitHub usage MCP tests
+on:
+  pull_request:
+    paths: &paths
+      - 'packages/github-usage/**'
+      - '.github/workflows/github-usage-ci.yml'
+  push:
+    branches: [main]
+    paths: *paths
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test packages/github-usage/test/*.test.mjs

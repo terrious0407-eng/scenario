@@ -1,0 +1,9 @@
+# GitHub account usage reader / MCP transport
+
+The read-only reader queries the documented GitHub account billing, AI credit, premium request and API rate-limit endpoints. No arbitrary route, write operation, workflow dispatch, paid API call, purchase, or budget update is provided. Billing is a reported snapshot and may lag. Missing products, unsupported endpoints, forbidden access, and stale data are not zero usage or permission to spend. Distinct SKUs and units stay separate. Repository names and raw error bodies are omitted from tool responses.
+
+Configure the reader on a private deployment with a fine-grained GitHub user credential that has Account permissions > Plan > Read-only. Verify that the account supports enhanced billing and the relevant AI endpoint. Never place credentials in source, public CI, logs or chat.
+
+The Worker module provides a small legacy Streamable HTTP JSON MCP transport (initialize, ping, tools/list, tools/call, notifications). It uses a separate high-entropy ingress bearer whose SHA-256 is configured in MCP_INGRESS_SHA256, not the GitHub PAT. GITHUB_USAGE_USERNAME and GITHUB_USAGE_TOKEN must be configured privately. Unexpected browser origins are rejected (optional MCP_ALLOWED_ORIGIN). Deploy as an isolated authenticated service; direct bearer clients must be explicitly configured. For ChatGPT or other OAuth-based custom app clients, use a supported OAuth-protected front end and independently validate client identity and audience before forwarding; this module does not implement OAuth discovery or token issuance, and has not been interoperability-tested with those clients. Never disable authentication. The module is not a deployed MCP endpoint.
+
+No periodic polling or persistent storage is included. Read on demand or gate a private orchestrator with a separately verified account allowance and stop setting. Test on Node 22 using `node --test packages/github-usage/test/*.test.mjs`. Tests use fixtures only.
