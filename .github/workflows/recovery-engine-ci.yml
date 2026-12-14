@@ -1,0 +1,27 @@
+name: Recovery and supplemental evidence tests
+on:
+  pull_request:
+    paths:
+      - 'packages/recovery-engine/**'
+      - 'packages/evidence-engine/**'
+      - '.github/workflows/recovery-engine-ci.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'packages/recovery-engine/**'
+      - 'packages/evidence-engine/**'
+      - '.github/workflows/recovery-engine-ci.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test packages/recovery-engine/test/*.test.mjs packages/evidence-engine/test/*.test.mjs
