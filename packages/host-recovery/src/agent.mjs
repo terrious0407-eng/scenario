@@ -45,20 +45,26 @@ export async function auditHost(claim,{root,checkout,account,repositories}={}){
 export async function runHostMaintenance({name,token,isCodespace,startupLock,root,baseUrl},{fetcher=fetch,audit,update,premerge,stage,now=Date.now}={}){
  need(isCodespace===true&&host.test(name||''),'HOST_IDENTITY');if(!token)return 3;need(hash.test(token),'HOST_CREDENTIAL');
  const endpoint=new URL(baseUrl);need(endpoint.protocol==='https:'&&!endpoint.username&&!endpoint.password&&!endpoint.search&&!endpoint.hash&&endpoint.pathname.endsWith('/')&&isAbsolute(root)&&typeof audit==='function'&&typeof update==='function','HOST_CONFIGURATION');
- const call=(action,body)=>fetcher(baseUrl+action,{method:'POST',redirect:'error',signal:AbortSignal.timeout(15000),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ // A successful claim changes controller state. Give upstream verification
+ // time to complete without replaying the claim. Never extend a lease.
+ const call=(action,body,expires)=>{
+  const timeout=expires===undefined?60000:Math.min(60000,expires-now());
+  need(Number.isSafeInteger(timeout)&&timeout>0,'HOST_MAINTENANCE_EXPIRED');
+  return fetcher(baseUrl+action,{method:'POST',redirect:'error',signal:AbortSignal.timeout(timeout),headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ };
  const response=await call('claim',{name});if(response.status===204)return 3;need(response.status===200,'HOST_MAINTENANCE_CLAIM_FAILED');const claim=await response.json();need(validClaim(claim,name,now())||validUpdateClaim(claim,name,now())||validPremergeClaim(claim,name,now())||validStageClaim(claim,name,now()),'HOST_MAINTENANCE_SCOPE');
  if(['update','premerge','stage'].includes(claim.action))need(startupLock===true,'HOST_STARTUP_LOCK_REQUIRED');
  if(claim.action==='premerge')need(typeof premerge==='function','HOST_PREMERGE_CONFIGURATION');
  if(claim.action==='stage')need(typeof stage==='function','HOST_STAGE_CONFIGURATION');
  const readEvidence=async()=>{
   need(claim.action==='stage'&&claim.expires>now(),'HOST_STAGE_EXPIRED');
-  const r=await call('evidence',{name,ticket:claim.ticket,nonce:claim.nonce});
+  const r=await call('evidence',{name,ticket:claim.ticket,nonce:claim.nonce},claim.expires);
   need(r.status===200,'HOST_STAGE_EVIDENCE_UNCONFIRMED');
   const body=await r.text();need(body.length<=40000,'HOST_STAGE_EVIDENCE_UNCONFIRMED');
   return JSON.parse(body);
  };
  const result=await (claim.action==='stage'?stage:claim.action==='premerge'?premerge:claim.action==='update'?update:audit)(claim,{root,now,readEvidence});const message={name,ticket:claim.ticket,nonce:claim.nonce,result};
  // An ambiguous response permits one identical receipt replay, never a second action.
- let receipt;try{receipt=await call('result',message)}catch{receipt=await call('result',message)}need(receipt.status===204,'HOST_MAINTENANCE_RESULT_UNCONFIRMED');return result.ok?0:1;
+ let receipt;try{receipt=await call('result',message,claim.expires)}catch{receipt=await call('result',message,claim.expires)}need(receipt.status===204,'HOST_MAINTENANCE_RESULT_UNCONFIRMED');return result.ok?0:1;
 }
 

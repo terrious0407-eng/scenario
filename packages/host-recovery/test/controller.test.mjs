@@ -33,3 +33,17 @@ function stageHarness(){const h=harness();const {subjects,...s}=h.s,sub=subjects
 test('stage requires independently verified scope, only leased host can read evidence, receipt is immutable',async()=>{const h=stageHarness();assert.equal((await h.call('start')).status,202);assert.equal((await h.call('evidence',h.read)).status,403);const claim=await (await h.call('claim',{name:h.command.name})).json();assert.deepEqual(claim.stage,h.command.stage);assert.equal((await h.call('evidence',{...h.read,nonce:uuid(99)})).status,403);assert.deepEqual(await (await h.call('evidence',h.read)).json(),{fixture:true});assert.equal((await h.call('result',h.report)).status,204);assert.equal((await h.call('result',h.report)).status,204);assert.equal(h.checked(),3);assert.equal((await h.call('evidence',h.read)).status,403);const l=await h.store.get('codespaceLease');const done=maintenanceClosed(l);assert.deepEqual(done.stage,h.command.stage);assert.deepEqual(done.result,h.report.result);assert.equal(done.stopped,true)});
 test('stage fails closed if trusted evidence or receipt verification is unavailable',async()=>{const h=stageHarness();h.deps.verifyStage=async()=>false;assert.equal((await h.call('start')).status,403);assert.equal(h.calls(),0);h.deps.verifyStage=async()=>true;await h.call('start');await h.call('claim',{name:h.command.name});h.deps.readStageEvidence=async()=>null;assert.equal((await h.call('evidence',h.read)).status,403);h.deps.verifyStage=async()=>false;assert.equal((await h.call('result',h.report)).status,403)});
 test('stage rejects injected action or changed host, approval or digest',async()=>{const h=stageHarness();assert.equal((await h.call('start',{...h.command,command:'shell'})).status,400);assert.equal((await h.call('start',{...h.command,stage:{...h.command.stage,host_id:99}})).status,400);await h.call('start');await h.call('claim',{name:h.command.name});assert.equal((await h.call('result',{...h.report,result:{...h.report.result,stageResult:{...h.result,evidence_sha256:'a'.repeat(64)}}})).status,400)});
+
+for(const code of ["UPDATE_CHECK_SCOPE","UPDATE_CHECK_DIRECTORY","UPDATE_CHECK_JOURNAL_PENDING","UPDATE_CHECK_PRIVATE_CHECKOUT","UPDATE_CHECK_PUBLIC_CHECKOUT","UPDATE_CHECK_PIN","UPDATE_CHECK_HOOKS","UPDATE_CHECK_PRIVATE_TARGET","UPDATE_CHECK_PUBLIC_TARGET","UPDATE_CHECK_TREE","UPDATE_CHECK_NEW_HOOKS","UPDATE_CHECK_RUNTIME","UPDATE_CHECK_ACCOUNT","UPDATE_CHECK_DEADLINE","UPDATE_CHECK_JOURNAL_WRITE","UPDATE_CHECK_ENV","UPDATE_CHECK_PYTHON","UPDATE_CHECK_ANTIGRAVITY","UPDATE_CHECK_PILOT","UPDATE_CHECK_CODEX","UPDATE_PREFLIGHT_UNVERIFIED"])test('closed failure enum '+code,async()=>{
+ const h=updateHarness();await h.call('start');await h.call('claim',{name:h.command.name});
+ h.updateReport.result={ok:false,code,pins:null,rolledBack:false};
+ assert.equal((await h.call('result',h.updateReport)).status,204);
+ assert.equal((await h.store.get('codespaceLease')).state,'failed');
+});
+test('reject unknown diagnostics and do not admit failures as success',async()=>{
+ const h=updateHarness();await h.call('start');await h.call('claim',{name:h.command.name});
+ h.updateReport.result={ok:false,code:'UPDATE_CHECK_SECRET',pins:null,rolledBack:false};
+ assert.equal((await h.call('result',h.updateReport)).status,400);
+ h.updateReport.result={ok:true,code:'UPDATE_CHECK_CODEX',pins:{private:h.command.privateSha,public:h.command.publicSha},rolledBack:false};
+ assert.equal((await h.call('result',h.updateReport)).status,400);
+});

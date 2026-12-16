@@ -48,19 +48,33 @@ function recoverInterruptedUpdate(root,name){
 }
 function updateHost(c,{root,preflight=checkRuntime,now=Date.now,checkpoint=()=>{}}={}){
  const result=(ok,code,rolledBack=false)=>({ok,code,pins:ok?{private:c.privateSha,public:c.publicSha}:null,rolledBack});
- let staged=false;
+ let staged=false,code='UPDATE_CHECK_SCOPE';
  try{
-  need(isAbsolute(root)&&validUpdateClaim(c,c.name,now()),'HOST_UPDATE_SCOPE');directory(root);need(!existsSync(join(root,journal)),'HOST_UPDATE_PENDING');
-  const p=repo(root,'private'),s=repo(root,'scenario');need(head(p)===c.previousPrivateSha&&head(s)===c.previousPublicSha&&pins(root).equals(pin(c,true)),'HOST_PIN_DRIFT');
-  const old=contents(p,c.previousPrivateSha);checkHooks(root,old);ensureTarget(p,c.previousPrivateSha,c.privateSha);ensureTarget(s,c.previousPublicSha,c.publicSha);need(txt(p,'rev-parse',c.privateSha+'^{tree}')===c.tree,'HOST_TREE_MISMATCH');
-  const next=contents(p,c.privateSha),account=preflight(root);need(/^[a-f0-9]{64}$/.test(account),'HOST_ACCOUNT_UNVERIFIED');need(now()<c.expires-30000,'HOST_UPDATE_EXPIRED');
+  need(isAbsolute(root)&&validUpdateClaim(c,c.name,now()),'HOST_UPDATE_SCOPE');
+  code='UPDATE_CHECK_DIRECTORY';directory(root);
+  code='UPDATE_CHECK_JOURNAL_PENDING';need(!existsSync(join(root,journal)),'HOST_UPDATE_PENDING');
+  code='UPDATE_CHECK_PRIVATE_CHECKOUT';const p=repo(root,'private');
+  code='UPDATE_CHECK_PUBLIC_CHECKOUT';const s=repo(root,'scenario');
+  code='UPDATE_CHECK_PIN';need(head(p)===c.previousPrivateSha&&head(s)===c.previousPublicSha&&pins(root).equals(pin(c,true)),'HOST_PIN_DRIFT');
+  code='UPDATE_CHECK_HOOKS';const old=contents(p,c.previousPrivateSha);checkHooks(root,old);
+  code='UPDATE_CHECK_PRIVATE_TARGET';ensureTarget(p,c.previousPrivateSha,c.privateSha);
+  code='UPDATE_CHECK_PUBLIC_TARGET';ensureTarget(s,c.previousPublicSha,c.publicSha);
+  code='UPDATE_CHECK_TREE';need(txt(p,'rev-parse',c.privateSha+'^{tree}')===c.tree,'HOST_TREE_MISMATCH');
+  code='UPDATE_CHECK_NEW_HOOKS';const next=contents(p,c.privateSha);
+  code='UPDATE_CHECK_RUNTIME';
+  const account=preflight(root,stage=>{
+   if(['ENV','PYTHON','ANTIGRAVITY','PILOT','CODEX'].includes(stage))code='UPDATE_CHECK_'+stage;
+  });
+  code='UPDATE_CHECK_ACCOUNT';need(/^[a-f0-9]{64}$/.test(account),'HOST_ACCOUNT_UNVERIFIED');
+  code='UPDATE_CHECK_DEADLINE';need(now()<c.expires-30000,'HOST_UPDATE_EXPIRED');
+  code='UPDATE_CHECK_JOURNAL_WRITE';
   const j={schema:'dosul.host-update-journal.v1',ticket:c.ticket,...Object.fromEntries(revisionFields.map(k=>[k,c[k]]))};atomic(root,journal,JSON.stringify(j),0o600);staged=true;checkpoint('journal');
   checkout(p,c.privateSha);checkpoint('private');checkout(s,c.publicSha);checkpoint('public');need(preflight(root)===account,'HOST_ACCOUNT_CHANGED');
   installHooks(root,next);checkpoint('hooks');atomic(root,'startup.pins',pin(c,false),0o600);checkpoint('pins');
   checkHooks(root,next);need(pins(root).equals(pin(c,false))&&now()<c.expires,'HOST_UPDATE_UNVERIFIED');finish(root);return result(true,'UPDATE_VERIFIED');
  }catch(error){
   if(staged){try{recoverInterruptedUpdate(root,c.name);return result(false,'UPDATE_ROLLED_BACK',true)}catch{return result(false,'UPDATE_ROLLBACK_UNCONFIRMED')}}
-  return result(false,'UPDATE_PREFLIGHT_UNVERIFIED');
+  return result(false,code);
  }
 }
  return Object.freeze({updateHost,recoverInterruptedUpdate});
